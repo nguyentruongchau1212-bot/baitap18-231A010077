@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Bài 18 - Memory Card Game</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: linear-gradient(135deg,#1d2671,#c33764);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-family: system-ui, sans-serif;
+      color: #fff;
+    }
+    main {
+      background: rgba(0,0,0,0.4);
+      padding: 20px;
+      border-radius: 16px;
+      max-width: 520px;
+      width: 100%;
+      box-shadow: 0 10px 30px rgba(0,0,0,.4);
+      text-align: center;
+    }
+    h1 {margin:0 0 10px;}
+    .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    select, button {
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .stats {
+      display:flex;
+      justify-content:space-between;
+      margin:8px 0;
+      font-size:14px;
+    }
+    .grid {
+      display: grid;
+      gap: 12px;
+      margin-top: 10px;
+    }
+    .card {
+      perspective: 900px;
+    }
+    .inner {
+      width:100%;
+      padding-top:100%;
+      position:relative;
+      transform-style:preserve-3d;
+      transition:transform .6s;
+      cursor:pointer;
+    }
+    .card.flipped .inner{transform:rotateY(180deg);}
+    .face{
+      position:absolute; inset:0;
+      display:flex;align-items:center;justify-content:center;
+      font-size:2.2rem;border-radius:12px;
+      backface-visibility:hidden;
+    }
+    .front{background:#fff;color:#333;transform:rotateY(180deg);}
+    .back{background:#ffcc00;color:#333;}
+    .win{
+      position:fixed;inset:0;
+      display:none;justify-content:center;align-items:center;
+      background:rgba(0,0,0,.7);
+      z-index:10;
+    }
+    .win-box{
+      background:#fff;color:#333;padding:20px;border-radius:12px;
+      text-align:center;
+      animation:pop .4s ease;
+    }
+    @keyframes pop{
+      from{transform:scale(.7);opacity:0}
+      to{transform:scale(1);opacity:1}
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Ghép đôi thẻ</h1>
+
+  <div class="top">
+    <div>
+      Level:
+      <select id="level">
+        <option value="4">8 thẻ</option>
+        <option value="6">12 thẻ</option>
+        <option value="8">16 thẻ</option>
+      </select>
+    </div>
+    <button onclick="resetGame()">🔄 Chơi lại</button>
+  </div>
+
+  <div class="stats">
+    <div>⏱ Time: <span id="time">0</span>s</div>
+    <div>🎯 Moves: <span id="moves">0</span></div>
+    <div>🏆 Best: <span id="best">--</span></div>
+  </div>
+
+  <section class="grid" id="game"></section>
+</main>
+
+<div class="win" id="win">
+  <div class="win-box">
+    <h2>🎉 Bạn đã thắng!</h2>
+    <p>⏱ Thời gian: <span id="wTime"></span>s</p>
+    <p>🎯 Lượt: <span id="wMoves"></span></p>
+    <button onclick="closeWin()">OK</button>
+  </div>
+</div>
+
+<script>
+const icons = ["🐶","🐱","🐭","🐹","🐰","🦊","🐻","🐼"];
+
+let first=null, lock=false, moves=0, matched=0, timer=0, interval;
+const game=document.getElementById("game");
+const timeEl=document.getElementById("time");
+const moveEl=document.getElementById("moves");
+const bestEl=document.getElementById("best");
+const levelEl=document.getElementById("level");
+const winBox=document.getElementById("win");
+
+function shuffle(a){ return a.sort(()=>Math.random()-.5); }
+
+function startTimer(){
+  clearInterval(interval);
+  timer=0;
+  timeEl.textContent=0;
+  interval=setInterval(()=>{
+    timer++;
+    timeEl.textContent=timer;
+  },1000);
+}
+
+function updateGridColumns(totalCards){
+  let cols = 4;
+
+  if (window.innerWidth < 600) {
+    if (totalCards === 8) cols = 2;
+    else if (totalCards === 12) cols = 3;
+    else if (totalCards === 16) cols = 4;
+  } else {
+    cols = 4;
+  }
+
+  game.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+}
+
+function createGame(){
+  const pairs = +levelEl.value;
+  const selected = shuffle([...icons]).slice(0, pairs);
+  const cards = [...selected, ...selected];
+  shuffle(cards);
+
+  game.innerHTML = "";
+  updateGridColumns(cards.length);
+
+  cards.forEach(icon=>{
+    const card=document.createElement("div");
+    card.className="card";
+    card.innerHTML=`
+      <div class="inner">
+        <div class="face front">${icon}</div>
+        <div class="face back">?</div>
+      </div>`;
+    card.onclick=()=>flip(card,icon);
+    game.appendChild(card);
+  });
+
+  matched=0;
+  moves=0;
+  moveEl.textContent=0;
+  startTimer();
+}
+
+function flip(card,icon){
+  if(lock || card.classList.contains("flipped")) return;
+  card.classList.add("flipped");
+
+  if(!first){
+    first={card,icon};
+  } else {
+    moves++;
+    moveEl.textContent=moves;
+
+    if(first.icon===icon){
+      matched++;
+      first=null;
+      if(matched===+levelEl.value){
+        clearInterval(interval);
+        showWin();
+      }
+    } else {
+      lock=true;
+      setTimeout(()=>{
+        first.card.classList.remove("flipped");
+        card.classList.remove("flipped");
+        first=null;
+        lock=false;
+      },800);
+    }
+  }
+}
+
+function showWin(){
+  const bestKey="best-"+levelEl.value;
+  const best=localStorage.getItem(bestKey);
+  if(!best || timer < best) localStorage.setItem(bestKey,timer);
+
+  bestEl.textContent = localStorage.getItem(bestKey);
+  document.getElementById("wTime").textContent = timer;
+  document.getElementById("wMoves").textContent = moves;
+  winBox.style.display="flex";
+}
+
+function closeWin(){ winBox.style.display="none"; }
+
+function resetGame(){
+  first=null; lock=false;
+  createGame();
+}
+
+levelEl.onchange = resetGame;
+window.addEventListener("resize", () => {
+  const total = document.querySelectorAll(".card").length;
+  updateGridColumns(total);
+});
+
+resetGame();
+</script>
+</body>
+</html>
